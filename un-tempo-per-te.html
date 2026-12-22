@@ -270,13 +270,48 @@ async function attivaCondivisione() {
   }
 }
 
+async function diagnostica() {
+  const righe = [];
+  const testGET = async (nome, url) => {
+    try {
+      const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      righe.push(nome + ' · GET: ok (risposta ' + r.status + ')');
+      return true;
+    } catch (e) {
+      righe.push(nome + ' · GET: BLOCCATO (' + (e && e.message) + ')');
+      return false;
+    }
+  };
+  const testPOST = async (nome, url) => {
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ test: true })
+      });
+      righe.push(nome + ' · POST: ok (risposta ' + r.status + ')');
+    } catch (e) {
+      righe.push(nome + ' · POST: BLOCCATO (' + (e && e.message) + ')');
+    }
+  };
+  await testGET('jsonblob', API + '/1');
+  await testPOST('jsonblob', API);
+  await testGET('ExtendsClass', API2 + '/1');
+  await testPOST('ExtendsClass', API2);
+  righe.push('---');
+  righe.push('Se GET riesce ma POST è bloccato: un\'estensione sta bloccando le richieste. Disattiva ad-blocker/protezioni per questo sito.');
+  righe.push('Se tutto è bloccato: rete o DNS filtrano questi siti (prova da rete diversa, es. telefono in 4G).');
+  alert('Risultato del test:\n\n' + righe.join('\n'));
+}
+
 function mostraShare() {
   const panel = document.getElementById('sharePanel');
   const box = document.getElementById('shareContent');
   panel.classList.remove('hidden');
   if (!blobId) {
     box.innerHTML = '<div class="lbl" style="font-size:.85rem;margin-bottom:8px">Volete vedere i contatori entrambi dal vostro telefono? Generate un codice e condividetelo.</div>' +
-      '<button class="btn-share" onclick="attivaCondivisione()">🔗 Genera codice di condivisione</button>';
+      '<button class="btn-share" onclick="attivaCondivisione()">🔗 Genera codice di condivisione</button>' +
+      '<div style="margin-top:8px"><button class="reset" onclick="diagnostica()">Problemi? Esegui il test diagnostico</button></div>';
   } else {
     const link = location.origin + location.pathname + '?blob=' + blobId;
     box.innerHTML = 'Il vostro codice: <span class="codice">' + blobId + '</span><br>' +
