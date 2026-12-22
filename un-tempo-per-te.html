@@ -133,9 +133,13 @@
 <script>
 const KEY = 'ore-regalate-v2';
 const API = 'https://jsonblob.com/api/jsonBlob';
+const API2 = 'https://json.extendsclass.com/bin';
+let backend = localStorage.getItem(KEY + '-backend') || 'jsonblob'; // 'jsonblob' oppure 'extendsclass'
 let stato = JSON.parse(localStorage.getItem(KEY) || 'null');
 let blobId = localStorage.getItem(KEY + '-blob') || new URLSearchParams(location.search).get('blob');
 let occupato = false; // evita sovrapposizioni di push/pull
+
+function urlBlob(id) { return (backend === 'extendsclass' ? API2 : API) + '/' + id; }
 
 function salva() {
   if (!stato) return;
@@ -150,7 +154,7 @@ async function push() {
   if (occupato) return;
   occupato = true;
   try {
-    await fetch(API + '/' + blobId, {
+    await fetch(urlBlob(blobId), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(stato)
@@ -166,7 +170,7 @@ async function pull() {
   if (!blobId || occupato) return;
   occupato = true;
   try {
-    const r = await fetch(API + '/' + blobId, { headers: { 'Accept': 'application/json' } });
+    const r = await fetch(urlBlob(blobId), { headers: { 'Accept': 'application/json' } });
     if (r.ok) {
       const remoto = await r.json();
       if (remoto && remoto.aggiornato && stato && remoto.aggiornato > stato.aggiornato) {
@@ -185,26 +189,63 @@ async function pull() {
 }
 
 async function creaBlob() {
-  const r = await fetch(API, {
+  // Primo tentativo: jsonblob
+  try {
+    const r = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(stato)
+    });
+    if (r.ok) {
+      const loc = r.headers.get('Location') || r.headers.get('X-jsonblob');
+      if (loc) {
+        blobId = loc.split('/').pop();
+        backend = 'jsonblob';
+        localStorage.setItem(KEY + '-blob', blobId);
+        localStorage.setItem(KEY + '-backend', backend);
+        return;
+      }
+    }
+  } catch (e) { /* jsonblob irraggiungibile: si passa al backup */ }
+  // Backup: ExtendsClass
+  const r2 = await fetch(API2, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
     body: JSON.stringify(stato)
   });
-  if (!r.ok) throw new Error('risposta ' + r.status);
-  const loc = r.headers.get('Location') || r.headers.get('X-jsonblob');
-  if (!loc) throw new Error('codice non ricevuto dal server');
-  blobId = loc.split('/').pop();
+  if (!r2.ok) throw new Error('nessun archivio raggiungibile');
+  const dati = await r2.json();
+  if (!dati || !dati.id) throw new Error('codice non ricevuto dal server di backup');
+  blobId = dati.id;
+  backend = 'extendsclass';
   localStorage.setItem(KEY + '-blob', blobId);
+  localStorage.setItem(KEY + '-backend', backend);
+}
+
+async function scaricaRemoto(id) {
+  // prova entrambi i servizi: il codice non dice su quale è l'archivio
+  for (const be of ['jsonblob', 'extendsclass']) {
+    const url = (be === 'extendsclass' ? API2 : API) + '/' + id;
+    try {
+      const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) continue;
+      const remoto = await r.json();
+      if (remoto && remoto.nomeA) {
+        backend = be;
+        localStorage.setItem(KEY + '-backend', be);
+        return remoto;
+      }
+    } catch (e) { /* servizio irraggiungibile: prova l'altro */ }
+  }
+  return null;
 }
 
 async function collega() {
   const cod = document.getElementById('codice').value.trim();
   if (!cod) { alert('Inserisci il codice di condivisione'); return; }
   try {
-    const r = await fetch(API + '/' + cod, { headers: { 'Accept': 'application/json' } });
-    if (!r.ok) { alert('Codice non valido'); return; }
-    const remoto = await r.json();
-    if (!remoto || !remoto.nomeA) { alert('Il codice non contiene ancora un regalo valido'); return; }
+    const remoto = await scaricaRemoto(cod);
+    if (!remoto) { alert('Codice non valido o non raggiungibile. Controlla di averlo copiato per intero e di essere connesso.'); return; }
     blobId = cod;
     localStorage.setItem(KEY + '-blob', cod);
     stato = remoto;
@@ -331,18 +372,17 @@ function mostra() {
 
 /* Avvio */
 if (blobId && !stato) {
-  // collegato via link: scarica lo stato remoto
-  fetch(API + '/' + blobId, { headers: { 'Accept': 'application/json' } })
-    .then(r => r.json())
-    .then(remoto => {
-      if (remoto && remoto.nomeA) {
-        stato = remoto;
-        localStorage.setItem(KEY, JSON.stringify(stato));
-        localStorage.setItem(KEY + '-blob', blobId);
-        mostra(); mostraShare(); aggiornaStatoSync('Connesso ✓');
-      }
-    })
-    .catch(() => alert('Impossibile scaricare il regalo condiviso: controlla la connessione'));
+  // collegato via link: scarica lo stato remoto (prova entrambi i servizi)
+  scaricaRemoto(blobId).then(remoto => {
+    if (remoto) {
+      stato = remoto;
+      localStorage.setItem(KEY, JSON.stringify(stato));
+      localStorage.setItem(KEY + '-blob', blobId);
+      mostra(); mostraShare(); aggiornaStatoSync('Connesso ✓');
+    } else {
+      alert('Impossibile scaricare il regalo condiviso: controlla la connessione o il link');
+    }
+  });
 } else if (stato) {
   mostra(); mostraShare();
 }
