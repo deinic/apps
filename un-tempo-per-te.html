@@ -190,7 +190,10 @@ async function creaBlob() {
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
     body: JSON.stringify(stato)
   });
-  blobId = r.headers.get('Location').split('/').pop();
+  if (!r.ok) throw new Error('risposta ' + r.status);
+  const loc = r.headers.get('Location') || r.headers.get('X-jsonblob');
+  if (!loc) throw new Error('codice non ricevuto dal server');
+  blobId = loc.split('/').pop();
   localStorage.setItem(KEY + '-blob', blobId);
 }
 
@@ -218,7 +221,11 @@ async function attivaCondivisione() {
     await push();
     mostraShare();
   } catch (e) {
-    alert('Impossibile creare la condivisione: controlla la connessione');
+    alert('Impossibile creare la condivisione. Prova questi passaggi:\n\n' +
+      '1. Controlla di essere connesso a internet\n' +
+      '2. Se usi un ad-blocker o un browser con protezione (es. Brave), disattivalo per questa pagina e riprova\n' +
+      '3. Ricarica la pagina e clicca di nuovo il bottone\n\n' +
+      'Dettaglio tecnico: ' + (e && e.message ? e.message : 'errore di rete'));
   }
 }
 
