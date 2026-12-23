@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="it">
-<head>
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Un tempo per te 🎁</title>
@@ -122,7 +122,7 @@
     </div>
 
     <div class="piè">
-      <span id="ghInfo"></span>
+      <span id="ghInfo"></span><span id="syncStatus" role="status" aria-live="polite" style="display:block;font-weight:600;margin:7px 0">⚪ Inizializzazione...</span>
       <button class="reset" onclick="scollegaGitHub()">☁️ scollega GitHub</button>
       ·
       <button class="reset" onclick="reset()">azzera tutto</button>
@@ -133,187 +133,207 @@
 <script>
 const KEY = 'un-tempo-per-te-v2';
 const GHKEY = 'un-tempo-per-te-gh';
-let stato = JSON.parse(localStorage.getItem(KEY) || 'null');
-let gh = JSON.parse(localStorage.getItem(GHKEY) || 'null'); // {repo, path, token}
-
-function salva() {
-  if (stato) stato.aggiornato = Date.now();
-  localStorage.setItem(KEY, JSON.stringify(stato));
-  if (gh) caricaSuGitHub(true);   // sincronizzazione automatica, silenziosa
+let stato = leggiMemoria(KEY);
+let gh = leggiMemoria(GHKEY);
+let occupato = false;
+let syncReady = false;
+let polling = null;
+const $ = id => document.getElementById(id);
+function leggiMemoria(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }
+function salvaLocale() { if (stato) localStorage.setItem(KEY, JSON.stringify(stato)); else localStorage.removeItem(KEY); }
+function statusSync(t, tipo='ok') {
+  $('syncStatus').textContent = ({ok:'🟢 ',wait:'🟡 ',error:'🔴 ',off:'⚪ '})[tipo] + t;
 }
-function nome(chi) { return chi === 'A' ? stato.nomeA : stato.nomeB; }
-function disponibile(chi) { return Math.round((stato['monte' + chi] - stato['ore' + chi]) * 100) / 100; }
-
-function avvia() {
-  const nA = document.getElementById('nomeA').value.trim();
-  const nB = document.getElementById('nomeB').value.trim();
-  const mA = parseFloat(document.getElementById('monteA').value);
-  const mB = parseFloat(document.getElementById('monteB').value);
-  if (!nA || !nB || !(mA > 0) || !(mB > 0)) { alert('Compila tutti i campi!'); return; }
-  stato = { nomeA: nA, nomeB: nB, monteA: mA, monteB: mB, oreA: 0, oreB: 0, log: [] };
-  salva();
-  mostra();
+function blocca(b) {
+  occupato = b;
+  document.querySelectorAll('#app button, #setup button').forEach(el => el.disabled = b);
+  document.querySelectorAll('#app button, #setup button').forEach(el => el.style.opacity = b ? '.55' : '');
 }
-
-function prendi(chi) {
-  const q = parseFloat(document.getElementById('q' + chi).value);
-  const nota = document.getElementById('n' + chi).value.trim();
-  const disp = disponibile(chi);
-  if (!(q > 0)) { alert('Inserisci quante ore vuoi prendere'); return; }
-  if (q > disp) { alert('Non hai abbastanza ore disponibili! Ne restano ' + disp); return; }
-  stato['ore' + chi] += q;
-  const motivo = nota ? ' per ' + nota : '';
-  stato.log.unshift({ chi, q, data: new Date().toLocaleString('it-IT'), testo: nome(chi) + ' ha preso ' + q + ' ore' + motivo });
-  salva();
-  document.getElementById('q' + chi).value = '';
-  document.getElementById('n' + chi).value = '';
-  mostra();
-}
-
-function regala(chi) {
-  const q = parseFloat(document.getElementById('g' + chi).value);
-  const altro = chi === 'A' ? 'B' : 'A';
-  const disp = disponibile(chi);
-  if (!(q > 0)) { alert('Inserisci quante ore vuoi regalare'); return; }
-  if (q > disp) { alert('Non hai abbastanza ore disponibili! Ne restano ' + disp); return; }
-  stato['ore' + chi] += q;        // le ore escono dal monte di chi regala
-  stato['ore' + altro] -= q;      // e vanno ad aumentare quelle disponibili dell'altro
-  stato.log.unshift({ chi: altro, q, data: new Date().toLocaleString('it-IT'), testo: nome(chi) + ' ha regalato ' + q + ' ore a ' + nome(altro), regalo: true });
-  salva();
-  document.getElementById('g' + chi).value = '';
-  mostra();
-}
-
-function reset() {
-  if (confirm('Azzerare tutto e ripartire? (la sincronizzazione GitHub resta configurata)')) {
-    localStorage.removeItem(KEY);
-    stato = null;
-    document.getElementById('app').classList.add('hidden');
-    document.getElementById('setup').classList.remove('hidden');
-  }
-}
-
-/* ---------- Sincronizzazione via GitHub (automatica e silenziosa) ---------- */
-
-function ghApi() { return 'https://api.github.com/repos/' + gh.repo + '/contents/' + gh.path; }
-function ghHeaders() { return { 'Authorization': 'Bearer ' + gh.token, 'Accept': 'application/vnd.github+json' }; }
-
-function collegaGitHub() {
-  const repo = document.getElementById('ghRepo').value.trim();
-  const path = document.getElementById('ghPath').value.trim() || 'stato.json';
-  const token = document.getElementById('ghToken').value.trim();
-  if (!repo || !token) { alert('Servono nome repository e token'); return; }
-  gh = { repo, path, token };
-  localStorage.setItem(GHKEY, JSON.stringify(gh));
-  aggiornaGhInfo();
-  const linkMagico = location.origin + location.pathname +
-    '?gh=' + encodeURIComponent(repo) + '&p=' + encodeURIComponent(path) + '&t=' + encodeURIComponent(token);
-  navigator.clipboard.writeText(linkMagico).catch(() => {});
-  alert('Collegato! ✓\n\nTi ho copiato negli appunti il LINK MAGICO per i telefoni:\naprire quel link una volta sola sul telefono configura tutto automaticamente.\n\n' + linkMagico);
-  scaricaDaGitHub(true);
-}
-
-function scollegaGitHub() {
-  if (!confirm('Scollegare la sincronizzazione da GitHub?')) return;
-  localStorage.removeItem(GHKEY);
-  gh = null;
+function nome(chi, s=stato) { return chi === 'A' ? s.nomeA : s.nomeB; }
+function disponibile(chi, s=stato) { return Math.round((s['monte'+chi] - s['ore'+chi]) * 100) / 100; }
+function valido(s) { return s && typeof s.nomeA === 'string' && typeof s.nomeB === 'string' && Array.isArray(s.log) && ['A','B'].every(c=>Number.isFinite(s['monte'+c]) && Number.isFinite(s['ore'+c])); }
+function schermo() {
+  $('setup').classList.toggle('hidden', !!stato);
+  $('app').classList.toggle('hidden', !stato);
+  if (stato) mostra();
   aggiornaGhInfo();
 }
-
-function aggiornaGhInfo() {
-  const setup = document.getElementById('ghSetup');
-  const info = document.getElementById('ghInfo');
-  setup.classList.toggle('hidden', !!gh);
-  info.textContent = gh ? '☁️ sincronizzato con ' + gh.repo + '/' + gh.path : '';
-}
-
-async function caricaSuGitHub(silenzioso) {
-  if (!gh || !stato) return;
-  try {
-    let sha;
-    const r0 = await fetch(ghApi(), { headers: ghHeaders() });
-    if (r0.ok) sha = (await r0.json()).sha;
-    const r = await fetch(ghApi(), {
-      method: 'PUT',
-      headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ message: 'aggiornamento ore', content: btoa(unescape(encodeURIComponent(JSON.stringify(stato)))), sha })
-    });
-    if (!r.ok && !silenzioso) alert('GitHub ha risposto ' + r.status + ': controlla token e permessi');
-  } catch (e) {
-    if (!silenzioso) alert('Impossibile contattare GitHub: ' + (e && e.message));
-  }
-}
-
-async function scaricaDaGitHub(silenzioso) {
-  if (!gh) return;
-  try {
-    const r = await fetch(ghApi(), { headers: Object.assign(ghHeaders(), { 'Accept': 'application/vnd.github.raw' }) });
-    if (!r.ok) {
-      if (!silenzioso && r.status === 404) alert('Il file non esiste ancora: avvia il regalo e verrà caricato.');
-      return;
-    }
-    const remoto = await r.json();
-    if (!remoto || !remoto.nomeA) return;
-    if ((remoto.aggiornato || 0) >= (stato && stato.aggiornato || 0)) {
-      const nuovo = !stato || (remoto.aggiornato || 0) > (stato.aggiornato || 0);
-      stato = remoto;
-      localStorage.setItem(KEY, JSON.stringify(stato));
-      mostra();
-      if (nuovo && !silenzioso) alert('Dati aggiornati da GitHub ✓');
-    } else if (!silenzioso) {
-      alert('I tuoi dati sono più recenti di quelli su GitHub: premi "Prendo ore" per caricarli.');
-    }
-  } catch (e) {
-    if (!silenzioso) alert('Impossibile contattare GitHub: ' + (e && e.message));
-  }
-}
-
 function mostra() {
-  document.getElementById('ghSetup').classList.add('hidden');
-  document.getElementById('setup').classList.add('hidden');
-  document.getElementById('app').classList.remove('hidden');
-  document.getElementById('labelA').textContent = stato.nomeA;
-  document.getElementById('labelB').textContent = stato.nomeB;
-  document.getElementById('oreA').textContent = stato.oreA;
-  document.getElementById('oreB').textContent = stato.oreB;
-  document.getElementById('dispA').textContent = 'su ' + stato.monteA + ' ore di tempo · ne restano ' + disponibile('A');
-  document.getElementById('dispB').textContent = 'su ' + stato.monteB + ' ore di tempo · ne restano ' + disponibile('B');
-  const log = document.getElementById('log');
-  log.innerHTML = '';
-  if (stato.log.length === 0) log.innerHTML = '<li><small>Nessun movimento: i monti ore sono intatti ✨</small></li>';
+  if (!stato) return;
+  $('labelA').textContent = stato.nomeA; $('labelB').textContent = stato.nomeB;
+  $('oreA').textContent = stato.oreA; $('oreB').textContent = stato.oreB;
+  $('dispA').textContent = 'su '+stato.monteA+' ore di tempo · ne restano '+disponibile('A');
+  $('dispB').textContent = 'su '+stato.monteB+' ore di tempo · ne restano '+disponibile('B');
+  const log = $('log'); log.replaceChildren();
+  if (!stato.log.length) { const li=document.createElement('li'); li.textContent='Nessun movimento: i monti ore sono intatti ✨'; log.append(li); }
   stato.log.forEach(m => {
-    const li = document.createElement('li');
-    const chip = m.chi === 'A' ? 'a' : 'b';
-    const nm = m.chi === 'A' ? stato.nomeA : stato.nomeB;
-    const icona = m.regalo ? '🎁 ' : '';
-    const chipTxt = m.regalo ? '' : '<span class="chip ' + chip + '">' + nm + '</span> ';
-    li.innerHTML = '<span>' + icona + chipTxt + m.testo + '</span><small>' + m.data + '</small>';
-    log.appendChild(li);
+    const li=document.createElement('li'), txt=document.createElement('span'), dt=document.createElement('small');
+    if (!m.regalo) {
+      const tag=document.createElement('span'); tag.className='chip '+(m.chi==='A'?'a':'b');
+      tag.textContent=nome(m.chi); txt.append(tag, ' ');
+    } else txt.append('🎁 ');
+    txt.append(document.createTextNode(m.testo || ''));
+    dt.textContent=m.data || ''; li.append(txt,dt); log.append(li);
   });
 }
-
-/* ---------- Avvio ---------- */
-
-// config passata via "link magico": ?gh=repo&p=path&t=token
-const qs = new URLSearchParams(location.search);
-if (qs.get('gh') && qs.get('t')) {
-  gh = { repo: qs.get('gh'), path: qs.get('p') || 'stato.json', token: qs.get('t') };
-  localStorage.setItem(GHKEY, JSON.stringify(gh));
+function ghApi() {
+  const [owner,repo] = gh.repo.split('/');
+  return 'https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo)+'/contents/'+gh.path.split('/').map(encodeURIComponent).join('/');
 }
-
-aggiornaGhInfo();
-
-if (gh) {
-  // se il file remoto ha dati, apre direttamente l'app (anche senza stato locale)
-  scaricaDaGitHub(true).then(() => {
-    if (!stato) document.getElementById('ghSetup').classList.remove('hidden');
+function ghHeaders() { return {Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}; }
+function descriviErrore(r) { return 'GitHub: errore HTTP '+r.status+(r.status===401?' (token non valido)':r.status===403?' (permessi o limite API)':r.status===404?' (repository o percorso non trovato)':''); }
+function base64Encode(obj) {
+  const bytes=new TextEncoder().encode(JSON.stringify(obj));
+  let bin=''; for(let i=0;i<bytes.length;i+=8192) bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(bin);
+}
+function base64Decode(text) {
+  const bytes=Uint8Array.from(atob(text.replace(/\s/g,'')), c=>c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function remoto() {
+  const r=await fetch(ghApi()+'?_='+Date.now(),{headers:ghHeaders(),cache:'no-store'});
+  if(r.status===404) return {sha:null, data:null};
+  if(!r.ok) throw Error(descriviErrore(r));
+  const file=await r.json();
+  if(!file || !file.sha || !file.content) throw Error('Risposta GitHub non valida');
+  const data=base64Decode(file.content);
+  if (!valido(data)) throw Error('stato.json contiene dati non validi');
+  return {sha:file.sha,data};
+}
+async function invia(data,sha) {
+  const body={message:'Aggiornamento ore',content:base64Encode(data)};
+  if (sha) body.sha=sha;
+  return fetch(ghApi(),{method:'PUT',headers:{...ghHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+}
+// Gestisce le scritture concorrenti usando lo SHA: in caso di conflitto rilegge e riapplica l'azione.
+async function transazione(modifica) {
+  if(occupato) return;
+  if(gh && !syncReady) { alert('Sincronizzazione non disponibile: nessuna modifica registrata.'); return; }
+  blocca(true); statusSync(gh?'Salvataggio in corso...':'Salvataggio locale...','wait');
+  try {
+    if(!gh) {
+      const base=stato ? structuredClone(stato) : null;
+      const next=modifica(base);
+      if(next===undefined) {statusSync('Nessuna modifica','off'); return;}
+      stato=next; if(stato) stato.aggiornato=Date.now(); salvaLocale(); schermo();
+      statusSync('Solo su questo dispositivo: collega GitHub','off'); return;
+    }
+    for(let i=0;i<5;i++) {
+      const cur=await remoto();
+      const base=cur.data ? structuredClone(cur.data) : null;
+      const next=modifica(base);
+      if(next===undefined) { // validazione fallita senza modifiche
+        stato=cur.data; salvaLocale(); schermo(); statusSync('Operazione non eseguita: dati aggiornati','off'); return;
+      }
+      if(next!==null) next.aggiornato=Date.now();
+      if(next===null) {
+        if(cur.sha) {
+          const r=await fetch(ghApi(),{method:'DELETE',headers:{...ghHeaders(),'Content-Type':'application/json'},body:JSON.stringify({message:'Reinizializzazione regalo',sha:cur.sha})});
+          if([409,422].includes(r.status)) continue;
+          if(!r.ok) throw Error(descriviErrore(r));
+        }
+      } else {
+        const r=await invia(next,cur.sha);
+        if([409,422].includes(r.status)) continue;
+        if(!r.ok) throw Error(descriviErrore(r));
+      }
+      stato=next; salvaLocale(); schermo(); statusSync('Sincronizzato con GitHub','ok'); return;
+    }
+    throw Error('Conflitto tra modifiche: riprova.');
+  } catch(e) {
+    statusSync('Salvataggio NON riuscito: '+e.message,'error');
+    alert('Modifica non salvata. '+e.message+'\nRiprova quando la connessione funziona.');
+  } finally { blocca(false); }
+}
+function avvia() {
+  const nA=$('nomeA').value.trim(), nB=$('nomeB').value.trim();
+  const mA=Number($('monteA').value),mB=Number($('monteB').value);
+  if(!nA||!nB||!Number.isFinite(mA)||!Number.isFinite(mB)||mA<=0||mB<=0) {alert('Compila tutti i campi!');return;}
+  transazione(s=>{
+    if(s){alert('Un regalo esiste già su GitHub: i dati sono stati ricaricati.');return undefined;}
+    return {nomeA:nA,nomeB:nB,monteA:mA,monteB:mB,oreA:0,oreB:0,log:[]};
   });
-  setInterval(() => scaricaDaGitHub(true), 60000);
-} else if (stato) {
-  mostra();
-} else {
-  document.getElementById('ghSetup').classList.remove('hidden');
-  document.getElementById('setup').classList.remove('hidden');
+}
+function prendi(chi) {
+  const q=Number($('q'+chi).value), nota=$('n'+chi).value.trim();
+  if(!Number.isFinite(q)||q<=0){alert('Inserisci quante ore vuoi prendere');return;}
+  transazione(s=>{
+    if(!s){alert('Regalo non configurato');return undefined;}
+    if(q>disponibile(chi,s)){alert('Non hai abbastanza ore disponibili! Ne restano '+disponibile(chi,s));return undefined;}
+    s['ore'+chi]=Math.round((s['ore'+chi]+q)*100)/100;
+    s.log.unshift({chi,q,data:new Date().toLocaleString('it-IT'),testo:nome(chi,s)+' ha preso '+q+' ore'+(nota?' per '+nota:'')});
+    return s;
+  }).then(()=>{if($('syncStatus').textContent.includes('🟢')||!gh){$('q'+chi).value='';$('n'+chi).value='';}});
+}
+function regala(chi) {
+  const q=Number($('g'+chi).value), altro=chi==='A'?'B':'A';
+  if(!Number.isFinite(q)||q<=0){alert('Inserisci quante ore vuoi regalare');return;}
+  transazione(s=>{
+    if(!s){alert('Regalo non configurato');return undefined;}
+    if(q>disponibile(chi,s)){alert('Non hai abbastanza ore disponibili! Ne restano '+disponibile(chi,s));return undefined;}
+    s['ore'+chi]=Math.round((s['ore'+chi]+q)*100)/100;
+    s['ore'+altro]=Math.round((s['ore'+altro]-q)*100)/100;
+    s.log.unshift({chi:altro,q,data:new Date().toLocaleString('it-IT'),testo:nome(chi,s)+' ha regalato '+q+' ore a '+nome(altro,s),regalo:true});
+    return s;
+  }).then(()=>{if($('syncStatus').textContent.includes('🟢')||!gh)$('g'+chi).value='';});
+}
+function reset() {
+  if(!confirm('Azzerare TUTTO anche su GitHub e su tutti i dispositivi? La sincronizzazione resterà configurata.')) return;
+  transazione(()=>null);
+}
+function aggiornaGhInfo() {
+  $('ghSetup').classList.toggle('hidden', !!gh);
+  $('ghInfo').textContent=gh?'☁️ collegato a '+gh.repo+'/'+gh.path:'☁️ GitHub non collegato';
+}
+async function collegaGitHub() {
+  if(occupato)return;
+  const repo=$('ghRepo').value.trim(),path=$('ghPath').value.trim()||'stato.json',token=$('ghToken').value.trim();
+  if(!/^[^/]+\/[^/]+$/.test(repo)||!token){alert('Inserisci repository nel formato utente/repo e token');return;}
+  gh={repo,path,token}; localStorage.setItem(GHKEY,JSON.stringify(gh));
+  syncReady=false; aggiornaGhInfo();
+  await sincronizza(true);
+  if(syncReady) alert('Collegato! Apri la pagina anche sul telefono e configura gli stessi dati GitHub. Non condividere URL che contengano il token.');
+}
+function scollegaGitHub() {
+  if(occupato||!confirm('Scollegare GitHub da questo dispositivo?'))return;
+  gh=null;syncReady=false;localStorage.removeItem(GHKEY);schermo();statusSync('Solo su questo dispositivo','off');
+}
+async function sincronizza(primo=false) {
+  if(!gh||occupato)return;
+  blocca(true);statusSync('Controllo aggiornamenti...','wait');
+  try {
+    let r=await remoto();
+    if(!r.data && stato && primo && valido(stato)) {
+      // Migrazione dello stato precedente soltanto se il file remoto non esiste.
+      const put=await invia(stato,null);
+      if(put.ok) r={data:stato,sha:'creato'};
+      else if([409,422].includes(put.status)) r=await remoto();
+      else throw Error(descriviErrore(put));
+    }
+    if (!r.data && stato && !primo) localStorage.setItem(KEY+'-backup',JSON.stringify(stato));
+    stato=r.data;salvaLocale();syncReady=true;schermo();
+    statusSync('Sincronizzato con GitHub','ok');
+  } catch(e) {
+    syncReady=false;statusSync('Connessione fallita: '+e.message,'error');
+    // Lo stato locale resta visibile ma non può essere modificato finché la connessione fallisce.
+    schermo();
+  } finally {blocca(false);}
+}
+// Configurazione da vecchi link magici (compatibilità); rimuove subito il token dalla barra indirizzi.
+const qs=new URLSearchParams(location.search);
+if(qs.get('gh')&&qs.get('t')){
+  gh={repo:qs.get('gh'),path:qs.get('p')||'stato.json',token:qs.get('t')};
+  localStorage.setItem(GHKEY,JSON.stringify(gh));
+  history.replaceState(null,'',location.pathname+location.hash);
+}
+schermo();
+if(!gh){statusSync('Solo su questo dispositivo: collega GitHub','off');}
+else {
+  sincronizza(false);
+  polling=setInterval(()=>sincronizza(false),10000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizza(false);});
+  window.addEventListener('focus',()=>sincronizza(false));
 }
 </script>
 </body>
