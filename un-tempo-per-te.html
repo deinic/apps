@@ -20,7 +20,6 @@
     text-align: center; background: #fff; border-radius: 20px;
     padding: 24px; box-shadow: 0 8px 24px rgba(99,102,241,.12); margin-bottom: 20px;
   }
-  .big .n { font-size: 3rem; font-weight: 800; color: #6d28d9; }
   .big .lbl { color: #6b7280; font-size: .9rem; }
   .cols { display: flex; gap: 12px; margin-bottom: 20px; }
   .person {
@@ -42,7 +41,6 @@
   }
   .btn-a { background: #db2777; } .btn-b { background: #2563eb; }
   .btn-gift { background: #6d28d9; width: 100%; padding: 14px; font-size: 1.05rem; }
-  .btn-share { background: #059669; }
   button:hover { filter: brightness(1.08); }
   .panel { background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.06); margin-bottom: 20px; }
   .panel h2 { font-size: 1rem; margin: 0 0 10px; }
@@ -50,16 +48,13 @@
   ul.log li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f3f4f6; font-size: .9rem; }
   ul.log li small { color: #9ca3af; }
   .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; color: #fff; }
-  .chip.a { background: #db2777; } .chip.b { background: #2563eb; } .chip.g { background: #6d28d9; }
+  .chip.a { background: #db2777; } .chip.b { background: #2563eb; }
   .giftbox { margin-top: 10px; border-top: 1px dashed #e5e7eb; padding-top: 8px; }
   .giftbox input { width: 100%; padding: 8px; border: 1px solid #e5e7eb; border-radius: 10px; font-size: .9rem; margin: 4px 0; }
   .hidden { display: none; }
   .reset { background: none; color: #9ca3af; font-weight: 400; font-size: .8rem; margin-top: 10px; text-decoration: underline; }
-  .sync { background: #ecfdf5; border: 1px solid #a7f3d0; }
-  .sync .codice { font-weight: 800; font-size: 1.1rem; letter-spacing: 1px; color: #065f46; user-select: all; }
-  .sync small { color: #047857; }
-  .stato-sync { text-align: center; font-size: .78rem; color: #9ca3af; margin-top: 6px; }
-  .sharebox input { width: 100%; padding: 10px; border: 1px solid #e5e7eb; border-radius: 10px; font-size: 1rem; margin: 4px 0; }
+  .sync { background: #f0fdf4; border: 1px solid #bbf7d0; }
+  .sync input { width: 100%; padding: 10px; border: 1px solid #e5e7eb; border-radius: 10px; font-size: .9rem; margin: 4px 0; }
 </style>
 </head>
 <body>
@@ -75,11 +70,6 @@
     <input id="nomeB" placeholder="Nome del secondo" />
     <input id="monteB" type="number" min="1" step="0.5" placeholder="Ore regalate al secondo (es. 50)" />
     <button class="btn-gift" onclick="avvia()">Avvia il regalo 🎄</button>
-    <div class="sharebox" style="margin-top:16px; border-top:1px dashed #e5e7eb; padding-top:10px;">
-      <div class="lbl" style="font-size:.8rem">Oppure collegati a un regalo già creato</div>
-      <input id="codice" placeholder="Codice di condivisione (es. 1234567890)" />
-      <button class="btn-share" onclick="collega()">Collegati</button>
-    </div>
   </div>
 
   <!-- App -->
@@ -115,218 +105,51 @@
       </div>
     </div>
 
-    <div id="sharePanel" class="panel sync hidden">
-      <h2>🔗 Condivisione online</h2>
-      <div id="shareContent"></div>
-    </div>
-
     <div class="panel">
       <h2>Storico</h2>
       <ul class="log" id="log"></ul>
     </div>
 
-    <div class="stato-sync" id="statoSync"></div>
+    <div class="panel sync">
+      <h2>☁️ Sincronizzazione automatica (GitHub)</h2>
+      <div id="ghConfig">
+        <div style="font-size:.8rem;text-align:left;color:#065f46;margin-bottom:6px">Una volta sola: su GitHub vai su Settings → Developer settings → Personal access tokens → <b>Fine-grained token</b> → genera un token con accesso alla tua repository (permesso <b>Contents: Read and write</b>). Poi compila qui:</div>
+        <input id="ghRepo" placeholder="nome-utente/nome-repo (es. deinnocentis.nicola/ore)" />
+        <input id="ghPath" placeholder="percorso del file (es. stato.json)" />
+        <input id="ghToken" type="password" placeholder="token GitHub (ghp_... o github_pat_...)" />
+        <button class="btn-gift" onclick="collegaGitHub()">☁️ Collega e attiva la sincronizzazione</button>
+      </div>
+      <div id="ghStato" class="hidden">
+        <div style="font-size:.85rem;margin-bottom:6px" id="ghInfo"></div>
+        <button class="btn-gift" onclick="scaricaDaGitHub()">🔄 Scarica ora i dati dell'altro</button>
+        <button class="btn-a" style="width:100%" onclick="caricaSuGitHub()">📤 Carica ora i miei dati</button>
+        <div style="margin-top:8px"><button class="reset" onclick="scollegaGitHub()">Scollega GitHub</button></div>
+      </div>
+      <small style="color:#9ca3af;font-size:.75rem">Quando è collegato, ogni movimento viene salvato automaticamente su GitHub e l'altro dispositivo lo legge da solo entro un minuto.</small>
+    </div>
+
+    <div class="panel sync" style="background:#fffbeb;border-color:#fde68a">
+      <h2>📤 Sincronizza via WhatsApp (piano B)</h2>
+      <button class="btn-gift" style="background:#059669" onclick="esporta()">📤 Manda i dati all'altro</button>
+      <div style="margin-top:10px">
+        <input id="importa" type="text" placeholder="Incolla qui il codice ricevuto dall'altro" />
+        <button class="btn-a" onclick="importaDati()">📥 Importa</button>
+      </div>
+    </div>
+
     <div style="text-align:center"><button class="reset" onclick="reset()">Azzera tutto (riparti da zero)</button></div>
   </div>
 </div>
 
 <script>
-const KEY = 'ore-regalate-v2';
-const API = 'https://jsonblob.com/api/jsonBlob';
-const API2 = 'https://json.extendsclass.com/bin';
-let backend = localStorage.getItem(KEY + '-backend') || 'jsonblob'; // 'jsonblob' oppure 'extendsclass'
+const KEY = 'un-tempo-per-te-v1';
 let stato = JSON.parse(localStorage.getItem(KEY) || 'null');
-let blobId = localStorage.getItem(KEY + '-blob') || new URLSearchParams(location.search).get('blob');
-let occupato = false; // evita sovrapposizioni di push/pull
-
-function urlBlob(id) { return (backend === 'extendsclass' ? API2 : API) + '/' + id; }
 
 function salva() {
-  if (!stato) return;
-  stato.aggiornato = Date.now();
+  if (stato) stato.aggiornato = Date.now();
   localStorage.setItem(KEY, JSON.stringify(stato));
-  if (blobId) push();
+  if (gh) caricaSuGitHub();   // sincronizzazione automatica
 }
-
-/* ---------- Sincronizzazione online (jsonblob, senza registrazione) ---------- */
-
-async function push() {
-  if (occupato) return;
-  occupato = true;
-  try {
-    await fetch(urlBlob(blobId), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(stato)
-    });
-    aggiornaStatoSync('Sincronizzato ✓');
-  } catch (e) {
-    aggiornaStatoSync('Offline: le modifiche restano su questo dispositivo');
-  }
-  occupato = false;
-}
-
-async function pull() {
-  if (!blobId || occupato) return;
-  occupato = true;
-  try {
-    const r = await fetch(urlBlob(blobId), { headers: { 'Accept': 'application/json' } });
-    if (r.ok) {
-      const remoto = await r.json();
-      if (remoto && remoto.aggiornato && stato && remoto.aggiornato > stato.aggiornato) {
-        stato = remoto;
-        localStorage.setItem(KEY, JSON.stringify(stato));
-        mostra();
-        aggiornaStatoSync('Aggiornato dal partner ✓');
-      } else {
-        aggiornaStatoSync('Sincronizzato ✓');
-      }
-    }
-  } catch (e) {
-    aggiornaStatoSync('Offline: riprovo tra poco');
-  }
-  occupato = false;
-}
-
-async function creaBlob() {
-  // Primo tentativo: jsonblob
-  try {
-    const r = await fetch(API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(stato)
-    });
-    if (r.ok) {
-      const loc = r.headers.get('Location') || r.headers.get('X-jsonblob');
-      if (loc) {
-        blobId = loc.split('/').pop();
-        backend = 'jsonblob';
-        localStorage.setItem(KEY + '-blob', blobId);
-        localStorage.setItem(KEY + '-backend', backend);
-        return;
-      }
-    }
-  } catch (e) { /* jsonblob irraggiungibile: si passa al backup */ }
-  // Backup: ExtendsClass
-  const r2 = await fetch(API2, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify(stato)
-  });
-  if (!r2.ok) throw new Error('nessun archivio raggiungibile');
-  const dati = await r2.json();
-  if (!dati || !dati.id) throw new Error('codice non ricevuto dal server di backup');
-  blobId = dati.id;
-  backend = 'extendsclass';
-  localStorage.setItem(KEY + '-blob', blobId);
-  localStorage.setItem(KEY + '-backend', backend);
-}
-
-async function scaricaRemoto(id) {
-  // prova entrambi i servizi: il codice non dice su quale è l'archivio
-  for (const be of ['jsonblob', 'extendsclass']) {
-    const url = (be === 'extendsclass' ? API2 : API) + '/' + id;
-    try {
-      const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
-      if (!r.ok) continue;
-      const remoto = await r.json();
-      if (remoto && remoto.nomeA) {
-        backend = be;
-        localStorage.setItem(KEY + '-backend', be);
-        return remoto;
-      }
-    } catch (e) { /* servizio irraggiungibile: prova l'altro */ }
-  }
-  return null;
-}
-
-async function collega() {
-  const cod = document.getElementById('codice').value.trim();
-  if (!cod) { alert('Inserisci il codice di condivisione'); return; }
-  try {
-    const remoto = await scaricaRemoto(cod);
-    if (!remoto) { alert('Codice non valido o non raggiungibile. Controlla di averlo copiato per intero e di essere connesso.'); return; }
-    blobId = cod;
-    localStorage.setItem(KEY + '-blob', cod);
-    stato = remoto;
-    localStorage.setItem(KEY, JSON.stringify(stato));
-    mostra();
-  } catch (e) {
-    alert('Impossibile collegarsi: controlla la connessione');
-  }
-}
-
-async function attivaCondivisione() {
-  try {
-    await creaBlob();
-    await push();
-    mostraShare();
-  } catch (e) {
-    alert('Impossibile creare la condivisione. Prova questi passaggi:\n\n' +
-      '1. Controlla di essere connesso a internet\n' +
-      '2. Se usi un ad-blocker o un browser con protezione (es. Brave), disattivalo per questa pagina e riprova\n' +
-      '3. Ricarica la pagina e clicca di nuovo il bottone\n\n' +
-      'Dettaglio tecnico: ' + (e && e.message ? e.message : 'errore di rete'));
-  }
-}
-
-async function diagnostica() {
-  const righe = [];
-  const testGET = async (nome, url) => {
-    try {
-      const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
-      righe.push(nome + ' · GET: ok (risposta ' + r.status + ')');
-      return true;
-    } catch (e) {
-      righe.push(nome + ' · GET: BLOCCATO (' + (e && e.message) + ')');
-      return false;
-    }
-  };
-  const testPOST = async (nome, url) => {
-    try {
-      const r = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ test: true })
-      });
-      righe.push(nome + ' · POST: ok (risposta ' + r.status + ')');
-    } catch (e) {
-      righe.push(nome + ' · POST: BLOCCATO (' + (e && e.message) + ')');
-    }
-  };
-  await testGET('jsonblob', API + '/1');
-  await testPOST('jsonblob', API);
-  await testGET('ExtendsClass', API2 + '/1');
-  await testPOST('ExtendsClass', API2);
-  righe.push('---');
-  righe.push('Se GET riesce ma POST è bloccato: un\'estensione sta bloccando le richieste. Disattiva ad-blocker/protezioni per questo sito.');
-  righe.push('Se tutto è bloccato: rete o DNS filtrano questi siti (prova da rete diversa, es. telefono in 4G).');
-  alert('Risultato del test:\n\n' + righe.join('\n'));
-}
-
-function mostraShare() {
-  const panel = document.getElementById('sharePanel');
-  const box = document.getElementById('shareContent');
-  panel.classList.remove('hidden');
-  if (!blobId) {
-    box.innerHTML = '<div class="lbl" style="font-size:.85rem;margin-bottom:8px">Volete vedere i contatori entrambi dal vostro telefono? Generate un codice e condividetelo.</div>' +
-      '<button class="btn-share" onclick="attivaCondivisione()">🔗 Genera codice di condivisione</button>' +
-      '<div style="margin-top:8px"><button class="reset" onclick="diagnostica()">Problemi? Esegui il test diagnostico</button></div>';
-  } else {
-    const link = location.origin + location.pathname + '?blob=' + blobId;
-    box.innerHTML = 'Il vostro codice: <span class="codice">' + blobId + '</span><br>' +
-      '<small>Il partner apre la stessa pagina e inserisce questo codice (o apre il link completo, vedi sotto).</small><br>' +
-      '<small style="word-break:break-all; display:inline-block; margin-top:6px; user-select:all">' + link + '</small>';
-  }
-}
-
-function aggiornaStatoSync(t) {
-  const el = document.getElementById('statoSync');
-  if (el) el.textContent = blobId ? '🔄 ' + t : 'Solo locale: attiva la condivisione per sincronizzare i due telefoni';
-}
-
-/* ---------- Logica del regalo ---------- */
-
 function nome(chi) { return chi === 'A' ? stato.nomeA : stato.nomeB; }
 function disponibile(chi) { return Math.round((stato['monte' + chi] - stato['ore' + chi]) * 100) / 100; }
 
@@ -339,7 +162,6 @@ function avvia() {
   stato = { nomeA: nA, nomeB: nB, monteA: mA, monteB: mB, oreA: 0, oreB: 0, log: [] };
   salva();
   mostra();
-  mostraShare();
 }
 
 function prendi(chi) {
@@ -371,12 +193,114 @@ function regala(chi) {
   mostra();
 }
 
+function esporta() {
+  const codice = btoa(unescape(encodeURIComponent(JSON.stringify(stato))));
+  const testo = '🎁 Aggiornamento "Un tempo per te":\n' + codice;
+  if (navigator.share) {
+    navigator.share({ title: 'Un tempo per te', text: testo }).catch(() => copia(testo));
+  } else {
+    copia(testo);
+  }
+}
+
+function copia(testo) {
+  navigator.clipboard.writeText(testo).then(
+    () => alert('Codice copiato! Incollalo su WhatsApp all\'altro.'),
+    () => alert('Copia manualmente questo testo e invialo su WhatsApp:\n\n' + testo)
+  );
+}
+
+function importaDati() {
+  const raw = document.getElementById('importa').value.trim();
+  if (!raw) { alert('Incolla prima il codice ricevuto'); return; }
+  try {
+    const json = decodeURIComponent(escape(atob(raw.replace(/^.*:\s*/, ''))));
+    const remoto = JSON.parse(json);
+    if (!remoto || !remoto.nomeA) { alert('Questo codice non contiene un regalo valido'); return; }
+    const locale = stato.aggiornato || 0, remotoAgg = remoto.aggiornato || 0;
+    if (remotoAgg < locale && !confirm('I dati ricevuti sono più vecchi dei tuoi. Importarli comunque?')) return;
+    stato = remoto;
+    salva();
+    document.getElementById('importa').value = '';
+    mostra();
+    alert('Contatori aggiornati! ✓');
+  } catch (e) {
+    alert('Codice non leggibile: assicurati di aver copiato tutto il testo ricevuto su WhatsApp, compresa la prima riga.');
+  }
+}
+
+/* ---------- Sincronizzazione via GitHub ---------- */
+
+const GHKEY = 'un-tempo-per-te-gh';
+let gh = JSON.parse(localStorage.getItem(GHKEY) || 'null'); // {repo, path, token}
+
+function ghApi() { return 'https://api.github.com/repos/' + gh.repo + '/contents/' + gh.path; }
+
+function collegaGitHub() {
+  const repo = document.getElementById('ghRepo').value.trim();
+  const path = document.getElementById('ghPath').value.trim() || 'stato.json';
+  const token = document.getElementById('ghToken').value.trim();
+  if (!repo || !token) { alert('Servono nome repository e token'); return; }
+  gh = { repo, path, token };
+  localStorage.setItem(GHKEY, JSON.stringify(gh));
+  salva();   // primo caricamento automatico
+  mostraGh();
+}
+
+function scollegaGitHub() {
+  localStorage.removeItem(GHKEY);
+  gh = null;
+  mostraGh();
+}
+
+function mostraGh() {
+  document.getElementById('ghConfig').classList.toggle('hidden', !!gh);
+  document.getElementById('ghStato').classList.toggle('hidden', !gh);
+  if (gh) document.getElementById('ghInfo').textContent = 'Collegato a ' + gh.repo + ' · file ' + gh.path;
+}
+
+async function caricaSuGitHub() {
+  if (!gh) return;
+  try {
+    let sha;
+    const r0 = await fetch(ghApi(), { headers: ghHeaders() });
+    if (r0.ok) sha = (await r0.json()).sha;
+    const r = await fetch(ghApi(), {
+      method: 'PUT',
+      headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message: 'aggiornamento ore', content: btoa(unescape(encodeURIComponent(JSON.stringify(stato)))), sha })
+    });
+    if (r.ok) alert('Dati caricati su GitHub ✓');
+    else alert('GitHub ha risposto ' + r.status + ': controlla token e permessi');
+  } catch (e) {
+    alert('Impossibile contattare GitHub: ' + (e && e.message));
+  }
+}
+
+async function scaricaDaGitHub() {
+  if (!gh) return;
+  try {
+    const r = await fetch(ghApi(), { headers: Object.assign(ghHeaders(), { 'Accept': 'application/vnd.github.raw' }) });
+    if (!r.ok) { if (r.status === 404) alert('Il file non esiste ancora: chi ha i dati deve prima caricarli.'); else alert('GitHub ha risposto ' + r.status); return; }
+    const remoto = await r.json();
+    if (!remoto || !remoto.nomeA) { alert('Il file non contiene un regalo valido'); return; }
+    if ((remoto.aggiornato || 0) >= (stato.aggiornato || 0)) {
+      stato = remoto; salva(); mostra();
+      alert('Dati aggiornati da GitHub ✓');
+    } else {
+      alert('I tuoi dati sono più recenti di quelli su GitHub.');
+    }
+  } catch (e) {
+    alert('Impossibile contattare GitHub: ' + (e && e.message));
+  }
+}
+
+function ghHeaders() { return { 'Authorization': 'Bearer ' + gh.token, 'Accept': 'application/vnd.github+json' }; }
+
 function reset() {
   if (confirm('Azzerare tutto e ripartire?')) {
     localStorage.removeItem(KEY);
-    localStorage.removeItem(KEY + '-blob');
     stato = null;
-    blobId = null;
     document.getElementById('app').classList.add('hidden');
     document.getElementById('setup').classList.remove('hidden');
   }
@@ -405,23 +329,12 @@ function mostra() {
   });
 }
 
-/* Avvio */
-if (blobId && !stato) {
-  // collegato via link: scarica lo stato remoto (prova entrambi i servizi)
-  scaricaRemoto(blobId).then(remoto => {
-    if (remoto) {
-      stato = remoto;
-      localStorage.setItem(KEY, JSON.stringify(stato));
-      localStorage.setItem(KEY + '-blob', blobId);
-      mostra(); mostraShare(); aggiornaStatoSync('Connesso ✓');
-    } else {
-      alert('Impossibile scaricare il regalo condiviso: controlla la connessione o il link');
-    }
-  });
-} else if (stato) {
-  mostra(); mostraShare();
+if (stato) mostra();
+if (gh) {
+  mostraGh();
+  scaricaDaGitHub();
+  setInterval(scaricaDaGitHub, 60000); // controllo automatico ogni minuto
 }
-if (blobId) setInterval(pull, 10000);
 </script>
 </body>
 </html>
