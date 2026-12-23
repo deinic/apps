@@ -55,6 +55,7 @@
   .reset { background: none; color: #9ca3af; font-weight: 400; font-size: .8rem; margin-top: 10px; text-decoration: underline; }
   .sync { background: #f0fdf4; border: 1px solid #bbf7d0; }
   .sync input { width: 100%; padding: 10px; border: 1px solid #e5e7eb; border-radius: 10px; font-size: .9rem; margin: 4px 0; }
+  .piè { text-align: center; color: #9ca3af; font-size: .78rem; margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -62,7 +63,17 @@
   <h1>🎁 Un tempo per te</h1>
   <p class="sub">Due spazi di tempo, un pensiero dolce l'uno per l'altro</p>
 
-  <!-- Setup iniziale -->
+  <!-- Configurazione GitHub (una volta sola) -->
+  <div id="ghSetup" class="panel sync hidden">
+    <h2>☁️ Collega la sincronizzazione</h2>
+    <div style="font-size:.8rem;text-align:left;color:#065f46;margin-bottom:6px">Su GitHub: Settings → Developer settings → Personal access tokens → Fine-grained token, con permesso <b>Contents: Read and write</b> sulla repository. Poi compila qui:</div>
+    <input id="ghRepo" placeholder="nome-utente/nome-repo" />
+    <input id="ghPath" placeholder="percorso del file (es. stato.json)" />
+    <input id="ghToken" type="password" placeholder="token GitHub" />
+    <button class="btn-gift" onclick="collegaGitHub()">☁️ Collega</button>
+  </div>
+
+  <!-- Setup iniziale del regalo -->
   <div id="setup" class="big setup">
     <div class="lbl">Prima volta? Configurate i due spazi di tempo</div>
     <input id="nomeA" placeholder="Nome del primo" />
@@ -110,45 +121,25 @@
       <ul class="log" id="log"></ul>
     </div>
 
-    <div class="panel sync">
-      <h2>☁️ Sincronizzazione automatica (GitHub)</h2>
-      <div id="ghConfig">
-        <div style="font-size:.8rem;text-align:left;color:#065f46;margin-bottom:6px">Una volta sola: su GitHub vai su Settings → Developer settings → Personal access tokens → <b>Fine-grained token</b> → genera un token con accesso alla tua repository (permesso <b>Contents: Read and write</b>). Poi compila qui:</div>
-        <input id="ghRepo" placeholder="nome-utente/nome-repo (es. deinnocentis.nicola/ore)" />
-        <input id="ghPath" placeholder="percorso del file (es. stato.json)" />
-        <input id="ghToken" type="password" placeholder="token GitHub (ghp_... o github_pat_...)" />
-        <button class="btn-gift" onclick="collegaGitHub()">☁️ Collega e attiva la sincronizzazione</button>
-      </div>
-      <div id="ghStato" class="hidden">
-        <div style="font-size:.85rem;margin-bottom:6px" id="ghInfo"></div>
-        <button class="btn-gift" onclick="scaricaDaGitHub()">🔄 Scarica ora i dati dell'altro</button>
-        <button class="btn-a" style="width:100%" onclick="caricaSuGitHub()">📤 Carica ora i miei dati</button>
-        <div style="margin-top:8px"><button class="reset" onclick="scollegaGitHub()">Scollega GitHub</button></div>
-      </div>
-      <small style="color:#9ca3af;font-size:.75rem">Quando è collegato, ogni movimento viene salvato automaticamente su GitHub e l'altro dispositivo lo legge da solo entro un minuto.</small>
+    <div class="piè">
+      <span id="ghInfo"></span>
+      <button class="reset" onclick="scollegaGitHub()">☁️ scollega GitHub</button>
+      ·
+      <button class="reset" onclick="reset()">azzera tutto</button>
     </div>
-
-    <div class="panel sync" style="background:#fffbeb;border-color:#fde68a">
-      <h2>📤 Sincronizza via WhatsApp (piano B)</h2>
-      <button class="btn-gift" style="background:#059669" onclick="esporta()">📤 Manda i dati all'altro</button>
-      <div style="margin-top:10px">
-        <input id="importa" type="text" placeholder="Incolla qui il codice ricevuto dall'altro" />
-        <button class="btn-a" onclick="importaDati()">📥 Importa</button>
-      </div>
-    </div>
-
-    <div style="text-align:center"><button class="reset" onclick="reset()">Azzera tutto (riparti da zero)</button></div>
   </div>
 </div>
 
 <script>
-const KEY = 'un-tempo-per-te-v1';
+const KEY = 'un-tempo-per-te-v2';
+const GHKEY = 'un-tempo-per-te-gh';
 let stato = JSON.parse(localStorage.getItem(KEY) || 'null');
+let gh = JSON.parse(localStorage.getItem(GHKEY) || 'null'); // {repo, path, token}
 
 function salva() {
   if (stato) stato.aggiornato = Date.now();
   localStorage.setItem(KEY, JSON.stringify(stato));
-  if (gh) caricaSuGitHub();   // sincronizzazione automatica
+  if (gh) caricaSuGitHub(true);   // sincronizzazione automatica, silenziosa
 }
 function nome(chi) { return chi === 'A' ? stato.nomeA : stato.nomeB; }
 function disponibile(chi) { return Math.round((stato['monte' + chi] - stato['ore' + chi]) * 100) / 100; }
@@ -193,48 +184,19 @@ function regala(chi) {
   mostra();
 }
 
-function esporta() {
-  const codice = btoa(unescape(encodeURIComponent(JSON.stringify(stato))));
-  const testo = '🎁 Aggiornamento "Un tempo per te":\n' + codice;
-  if (navigator.share) {
-    navigator.share({ title: 'Un tempo per te', text: testo }).catch(() => copia(testo));
-  } else {
-    copia(testo);
+function reset() {
+  if (confirm('Azzerare tutto e ripartire? (la sincronizzazione GitHub resta configurata)')) {
+    localStorage.removeItem(KEY);
+    stato = null;
+    document.getElementById('app').classList.add('hidden');
+    document.getElementById('setup').classList.remove('hidden');
   }
 }
 
-function copia(testo) {
-  navigator.clipboard.writeText(testo).then(
-    () => alert('Codice copiato! Incollalo su WhatsApp all\'altro.'),
-    () => alert('Copia manualmente questo testo e invialo su WhatsApp:\n\n' + testo)
-  );
-}
-
-function importaDati() {
-  const raw = document.getElementById('importa').value.trim();
-  if (!raw) { alert('Incolla prima il codice ricevuto'); return; }
-  try {
-    const json = decodeURIComponent(escape(atob(raw.replace(/^.*:\s*/, ''))));
-    const remoto = JSON.parse(json);
-    if (!remoto || !remoto.nomeA) { alert('Questo codice non contiene un regalo valido'); return; }
-    const locale = stato.aggiornato || 0, remotoAgg = remoto.aggiornato || 0;
-    if (remotoAgg < locale && !confirm('I dati ricevuti sono più vecchi dei tuoi. Importarli comunque?')) return;
-    stato = remoto;
-    salva();
-    document.getElementById('importa').value = '';
-    mostra();
-    alert('Contatori aggiornati! ✓');
-  } catch (e) {
-    alert('Codice non leggibile: assicurati di aver copiato tutto il testo ricevuto su WhatsApp, compresa la prima riga.');
-  }
-}
-
-/* ---------- Sincronizzazione via GitHub ---------- */
-
-const GHKEY = 'un-tempo-per-te-gh';
-let gh = JSON.parse(localStorage.getItem(GHKEY) || 'null'); // {repo, path, token}
+/* ---------- Sincronizzazione via GitHub (automatica e silenziosa) ---------- */
 
 function ghApi() { return 'https://api.github.com/repos/' + gh.repo + '/contents/' + gh.path; }
+function ghHeaders() { return { 'Authorization': 'Bearer ' + gh.token, 'Accept': 'application/vnd.github+json' }; }
 
 function collegaGitHub() {
   const repo = document.getElementById('ghRepo').value.trim();
@@ -243,24 +205,30 @@ function collegaGitHub() {
   if (!repo || !token) { alert('Servono nome repository e token'); return; }
   gh = { repo, path, token };
   localStorage.setItem(GHKEY, JSON.stringify(gh));
-  salva();   // primo caricamento automatico
-  mostraGh();
+  aggiornaGhInfo();
+  const linkMagico = location.origin + location.pathname +
+    '?gh=' + encodeURIComponent(repo) + '&p=' + encodeURIComponent(path) + '&t=' + encodeURIComponent(token);
+  navigator.clipboard.writeText(linkMagico).catch(() => {});
+  alert('Collegato! ✓\n\nTi ho copiato negli appunti il LINK MAGICO per i telefoni:\naprire quel link una volta sola sul telefono configura tutto automaticamente.\n\n' + linkMagico);
+  scaricaDaGitHub(true);
 }
 
 function scollegaGitHub() {
+  if (!confirm('Scollegare la sincronizzazione da GitHub?')) return;
   localStorage.removeItem(GHKEY);
   gh = null;
-  mostraGh();
+  aggiornaGhInfo();
 }
 
-function mostraGh() {
-  document.getElementById('ghConfig').classList.toggle('hidden', !!gh);
-  document.getElementById('ghStato').classList.toggle('hidden', !gh);
-  if (gh) document.getElementById('ghInfo').textContent = 'Collegato a ' + gh.repo + ' · file ' + gh.path;
+function aggiornaGhInfo() {
+  const setup = document.getElementById('ghSetup');
+  const info = document.getElementById('ghInfo');
+  setup.classList.toggle('hidden', !!gh);
+  info.textContent = gh ? '☁️ sincronizzato con ' + gh.repo + '/' + gh.path : '';
 }
 
-async function caricaSuGitHub() {
-  if (!gh) return;
+async function caricaSuGitHub(silenzioso) {
+  if (!gh || !stato) return;
   try {
     let sha;
     const r0 = await fetch(ghApi(), { headers: ghHeaders() });
@@ -270,43 +238,38 @@ async function caricaSuGitHub() {
       headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ message: 'aggiornamento ore', content: btoa(unescape(encodeURIComponent(JSON.stringify(stato)))), sha })
     });
-    if (r.ok) alert('Dati caricati su GitHub ✓');
-    else alert('GitHub ha risposto ' + r.status + ': controlla token e permessi');
+    if (!r.ok && !silenzioso) alert('GitHub ha risposto ' + r.status + ': controlla token e permessi');
   } catch (e) {
-    alert('Impossibile contattare GitHub: ' + (e && e.message));
+    if (!silenzioso) alert('Impossibile contattare GitHub: ' + (e && e.message));
   }
 }
 
-async function scaricaDaGitHub() {
+async function scaricaDaGitHub(silenzioso) {
   if (!gh) return;
   try {
     const r = await fetch(ghApi(), { headers: Object.assign(ghHeaders(), { 'Accept': 'application/vnd.github.raw' }) });
-    if (!r.ok) { if (r.status === 404) alert('Il file non esiste ancora: chi ha i dati deve prima caricarli.'); else alert('GitHub ha risposto ' + r.status); return; }
+    if (!r.ok) {
+      if (!silenzioso && r.status === 404) alert('Il file non esiste ancora: avvia il regalo e verrà caricato.');
+      return;
+    }
     const remoto = await r.json();
-    if (!remoto || !remoto.nomeA) { alert('Il file non contiene un regalo valido'); return; }
-    if ((remoto.aggiornato || 0) >= (stato.aggiornato || 0)) {
-      stato = remoto; salva(); mostra();
-      alert('Dati aggiornati da GitHub ✓');
-    } else {
-      alert('I tuoi dati sono più recenti di quelli su GitHub.');
+    if (!remoto || !remoto.nomeA) return;
+    if ((remoto.aggiornato || 0) >= (stato && stato.aggiornato || 0)) {
+      const nuovo = !stato || (remoto.aggiornato || 0) > (stato.aggiornato || 0);
+      stato = remoto;
+      localStorage.setItem(KEY, JSON.stringify(stato));
+      mostra();
+      if (nuovo && !silenzioso) alert('Dati aggiornati da GitHub ✓');
+    } else if (!silenzioso) {
+      alert('I tuoi dati sono più recenti di quelli su GitHub: premi "Prendo ore" per caricarli.');
     }
   } catch (e) {
-    alert('Impossibile contattare GitHub: ' + (e && e.message));
-  }
-}
-
-function ghHeaders() { return { 'Authorization': 'Bearer ' + gh.token, 'Accept': 'application/vnd.github+json' }; }
-
-function reset() {
-  if (confirm('Azzerare tutto e ripartire?')) {
-    localStorage.removeItem(KEY);
-    stato = null;
-    document.getElementById('app').classList.add('hidden');
-    document.getElementById('setup').classList.remove('hidden');
+    if (!silenzioso) alert('Impossibile contattare GitHub: ' + (e && e.message));
   }
 }
 
 function mostra() {
+  document.getElementById('ghSetup').classList.add('hidden');
   document.getElementById('setup').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
   document.getElementById('labelA').textContent = stato.nomeA;
@@ -329,11 +292,28 @@ function mostra() {
   });
 }
 
-if (stato) mostra();
+/* ---------- Avvio ---------- */
+
+// config passata via "link magico": ?gh=repo&p=path&t=token
+const qs = new URLSearchParams(location.search);
+if (qs.get('gh') && qs.get('t')) {
+  gh = { repo: qs.get('gh'), path: qs.get('p') || 'stato.json', token: qs.get('t') };
+  localStorage.setItem(GHKEY, JSON.stringify(gh));
+}
+
+aggiornaGhInfo();
+
 if (gh) {
-  mostraGh();
-  scaricaDaGitHub();
-  setInterval(scaricaDaGitHub, 60000); // controllo automatico ogni minuto
+  // se il file remoto ha dati, apre direttamente l'app (anche senza stato locale)
+  scaricaDaGitHub(true).then(() => {
+    if (!stato) document.getElementById('ghSetup').classList.remove('hidden');
+  });
+  setInterval(() => scaricaDaGitHub(true), 60000);
+} else if (stato) {
+  mostra();
+} else {
+  document.getElementById('ghSetup').classList.remove('hidden');
+  document.getElementById('setup').classList.remove('hidden');
 }
 </script>
 </body>
